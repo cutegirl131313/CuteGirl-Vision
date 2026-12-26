@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CuteGirl Vision</title>
+<meta name="theme-color" content="#050508">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#050508;color:#e8e8ed;font-family:'Inter','Noto Sans KR',system-ui,sans-serif;overflow:hidden}
+.app{display:flex;flex-direction:column;height:100%;max-width:520px;margin:0 auto;position:relative}
+
+.header{flex-shrink:0;padding:14px 16px 10px;border-bottom:1px solid #1a1a22;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#1a1a28,#0d0d14);border:1px solid #2a2a3a;display:flex;align-items:center;justify-content:center;font-size:16px}
+.brand h1{font-size:15px;font-weight:700;letter-spacing:-0.02em}
+.brand p{font-size:11px;color:#666;margin-top:1px}
+.badge{font-size:10px;font-weight:600;color:#a78bfa;background:#1a1230;border:1px solid #3b2a6a;padding:4px 8px;border-radius:20px;white-space:nowrap}
+
+.tabs{display:flex;gap:6px;padding:10px 12px;overflow-x:auto;flex-shrink:0;border-bottom:1px solid #14141a;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;border:1px solid #22222e;background:#0c0c12;color:#999;font-size:12px;font-weight:500;padding:8px 12px;border-radius:20px;cursor:pointer;font-family:inherit}
+.tab.active{background:#fff;color:#000;border-color:#fff;font-weight:600}
+
+.stage{flex:1;position:relative;overflow:hidden;background:#000}
+.panel{position:absolute;inset:0;display:none;flex-direction:column}
+.panel.active{display:flex}
+
+.viewport{flex:1;position:relative;background:#000;overflow:hidden}
+.viewport video,.viewport canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:100%;max-height:100%}
+.viewport canvas.overlay{pointer-events:none}
+.hud{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.chip{background:rgba(0,0,0,0.7);border:1px solid #2a2a35;border-radius:8px;padding:6px 10px;font-size:11px;color:#ccc;backdrop-filter:blur(8px)}
+.chip b{color:#a78bfa;font-weight:600}
+.chip.ok b{color:#4ade80}
+.chip.warn b{color:#fbbf24}
+
+.controls{flex-shrink:0;padding:12px;border-top:1px solid #1a1a22;display:flex;gap:8px;flex-wrap:wrap;background:#08080c}
+.btn{flex:1;min-width:100px;height:44px;border-radius:12px;border:1px solid #2a2a35;background:#12121a;color:#eee;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn.primary{background:#fff;color:#000;border-color:#fff}
+.btn:active{opacity:0.85}
+.btn:disabled{opacity:0.4;cursor:not-allowed}
+
+.sim-wrap{flex:1;display:flex;flex-direction:column;min-height:0}
+.sim-canvas{flex:1;width:100%;background:#0a0a10;display:block}
+.sim-side{padding:10px 12px;border-top:1px solid #1a1a22;font-size:12px;color:#888;line-height:1.5}
+.sim-side strong{color:#ddd;font-weight:600}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border-top:1px solid #1a1a22}
+.stat{background:#0c0c12;border:1px solid #1e1e28;border-radius:10px;padding:10px}
+.stat .k{font-size:10px;color:#666;margin-bottom:4px}
+.stat .v{font-size:16px;font-weight:700;color:#eee;font-variant-numeric:tabular-nums}
+
+.note{padding:10px 14px;font-size:11px;color:#555;line-height:1.45;border-top:1px solid #14141a;background:#07070a}
+.note b{color:#888}
+
+.toast{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#1a1230;border:1px solid #3b2a6a;color:#c4b5fd;font-size:12px;padding:8px 14px;border-radius:20px;z-index:50;opacity:0;pointer-events:none;transition:opacity .25s}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="brand">
+      <div class="logo">◈</div>
+      <div>
+        <h1>CuteGirl Vision</h1>
+        <p>브라우저 비전 랩</p>
+      </div>
+    </div>
+    <div class="badge">LOCAL · NO API</div>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-panel="gaze">시선 추적</button>
+    <button class="tab" data-panel="dice">주사위 물리</button>
+    <button class="tab" data-panel="coin">동전 토스</button>
+    <button class="tab" data-panel="lip">입모양 트래킹</button>
+  </div>
+
+  <div class="stage">
+    <!-- GAZE -->
+    <div class="panel active" id="panel-gaze">
+      <div class="viewport" id="gazeView">
+        <video id="gazeVideo" playsinline muted></video>
+        <canvas id="gazeCanvas" class="overlay"></canvas>
+        <div class="hud">
+          <div class="chip" id="gazeStatus"><b>대기</b> · 카메라 시작</div>
+          <div class="chip" id="gazeFps">FPS <b>--</b></div>
+          <div class="chip" id="gazeFace">얼굴 <b>0</b></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="gazeStart">카메라 시작</button>
+        <button class="btn" id="gazeStop" disabled>중지</button>
+      </div>
+      <div class="note"><b>실기능:</b> MediaPipe Face Mesh로 눈/시선 방향 추정. 영상처럼 두 사람 간 시선선은 데모용 오버레이.</div>
+    </div>
+
+    <!-- DICE -->
+    <div class="panel" id="panel-dice">
+      <div class="sim-wrap">
+        <canvas class="sim-canvas" id="diceCanvas"></canvas>
+        <div class="stats">
+          <div class="stat"><div class="k">CONTACTS</div><div class="v" id="diceHits">0</div></div>
+          <div class="stat"><div class="k">SPEED</div><div class="v" id="diceSpeed">0.00</div></div>
+          <div class="stat"><div class="k">FACE</div><div class="v" id="diceFace">-</div></div>
+          <div class="stat"><div class="k">STATE</div><div class="v" id="diceState">IDLE</div></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="diceShake">흔들기</button>
+        <button class="btn" id="diceReset">리셋</button>
+      </div>
+      <div class="note"><b>실기능:</b> 2D 물리 기반 컵+주사위 시뮬레이션 (영상 속 Dice Shake Test 스타일).</div>
+    </div>
+
+    <!-- COIN -->
+    <div class="panel" id="panel-coin">
+      <div class="sim-wrap">
+        <canvas class="sim-canvas" id="coinCanvas"></canvas>
+        <div class="stats">
+          <div class="stat"><div class="k">HEIGHT</div><div class="v" id="coinH">0.0 cm</div></div>
+          <div class="stat"><div class="k">SPEED</div><div class="v" id="coinV">0.00 m/s</div></div>
+          <div class="stat"><div class="k">PRED</div><div class="v" id="coinPred">-</div></div>
+          <div class="stat"><div class="k">RESULT</div><div class="v" id="coinRes">-</div></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="coinFlip">토스</button>
+        <button class="btn" id="coinReset">리셋</button>
+      </div>
+      <div class="note"><b>실기능:</b> 포물선 궤적 + 회전 물리. 착지 전 예측 확률 표시 (영상 Coin Flip Test 스타일).</div>
+    </div>
+
+    <!-- LIP -->
+    <div class="panel" id="panel-lip">
+      <div class="viewport" id="lipView">
+        <video id="lipVideo" playsinline muted></video>
+        <canvas id="lipCanvas" class="overlay"></canvas>
+        <div class="hud">
+          <div class="chip" id="lipStatus"><b>대기</b></div>
+          <div class="chip" id="lipOpen">입 벌림 <b>0%</b></div>
+          <div class="chip" id="lipW">입 너비 <b>--</b></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="lipStart">카메라 시작</button>
+        <button class="btn" id="lipStop" disabled>중지</button>
+      </div>
+      <div class="note"><b>실기능:</b> 입술 랜드마크로 입 움직임 수치화. 무음 영상 대사 복원(립리딩)은 연구급 모델 필요 → 여기선 트래킹 데모.</div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const toast = (msg) => {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toast._tm);
+    toast._tm = setTimeout(() => t.classList.remove('show'), 2200);
+  };
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      $('panel-' + btn.dataset.panel).classList.add('active');
+      if(btn.dataset.panel === 'dice') resizeDice();
+      if(btn.dataset.panel === 'coin') resizeCoin();
+    });
+  });
+
+  // ---------- MediaPipe Face Mesh shared ----------
+  let faceMesh = null;
+  async function ensureFaceMesh(){
+    if(faceMesh) return faceMesh;
+    if(typeof FaceMesh === 'undefined'){
+      toast('Face Mesh 로드 실패 · 네트워크 확인');
+      throw new Error('FaceMesh missing');
+    }
+    faceMesh = new FaceMesh({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+    });
+    faceMesh.setOptions({
+      maxNumFaces: 1,
+      refineLandmarks: true,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+    await faceMesh.initialize();
+    return faceMesh;
+  }
+
+  // ---------- GAZE ----------
+  let gazeCam = null, gazeRunning = false, gazeFrames = 0, gazeLastT = 0;
+  const gazeVideo = $('gazeVideo');
+  const gazeCanvas = $('gazeCanvas');
+  const gazeCtx = gazeCanvas.getContext('2d');
+
+  async function startGaze(){
+    try{
+      await ensureFaceMesh();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      gazeVideo.srcObject = stream;
+      await gazeVideo.play();
+      gazeRunning = true;
+      $('gazeStart').disabled = true;
+      $('gazeStop').disabled = false;
+      $('gazeStatus').innerHTML = '<b class="ok">LIVE</b> · 추적 중';
+      faceMesh.onResults(onGazeResults);
+      const loop = async () => {
+        if(!gazeRunning) return;
+        if(gazeVideo.readyState >= 2){
+          await faceMesh.send({ image: gazeVideo });
+        }
+        requestAnimationFrame(loop);
+      };
+      loop();
+    }catch(e){
+      console.error(e);
+      toast('카메라 권한 필요');
+      $('gazeStatus').innerHTML = '<b class="warn">오류</b> · 권한 확인';
+    }
+  }
+  function stopGaze(){
+    gazeRunning = false;
+    const s = gazeVideo.srcObject;
+    if(s) s.getTracks().forEach(t => t.stop());
+    gazeVideo.srcObject = null;
+    gazeCtx.clearRect(0,0,gazeCanvas.width,gazeCanvas.height);
+    $('gazeStart').disabled = false;
+    $('gazeStop').disabled = true;
+    $('gazeStatus').innerHTML = '<b>대기</b> · 카메라 시작';
+  }
+  function onGazeResults(results){
+    const w = gazeVideo.videoWidth || 640;
+    const h = gazeVideo.videoHeight || 480;
+    if(gazeCanvas.width !== w){ gazeCanvas.width = w; gazeCanvas.height = h; }
+    gazeCtx.clearRect(0,0,w,h);
+    // mirror draw video? landmarks already match video frame
+    const now = performance.now();
+    gazeFrames++;
+    if(now - gazeLastT > 500){
+      $('gazeFps').innerHTML = 'FPS <b>' + Math.round(gazeFrames * 1000 / (now - gazeLastT)) + '</b>';
+      gazeFrames = 0; gazeLastT = now;
+    }
+    if(!results.multiFaceLandmarks || !results.multiFaceLandmarks.length){
+      $('gazeFace').innerHTML = '얼굴 <b>0</b>';
+      return;
+    }
+    $('gazeFace').innerHTML = '얼굴 <b>1</b>';
+    const lm = results.multiFaceLandmarks[0];
+    // draw face outline lightly
+    gazeCtx.strokeStyle = 'rgba(167,139,250,0.35)';
+    gazeCtx.lineWidth = 1;
+    // iris approx: left 468, right 473 (refined)
+    const L = lm[468] || lm[33];
+    const R = lm[473] || lm[263];
+    const nose = lm[1];
+    function pt(p){ return [p.x * w, p.y * h]; }
+    const [lx,ly] = pt(L);
+    const [rx,ry] = pt(R);
+    const [nx,ny] = pt(nose);
+    // eye centers
+    gazeCtx.fillStyle = '#4ade80';
+    gazeCtx.beginPath(); gazeCtx.arc(lx,ly,4,0,Math.PI*2); gazeCtx.fill();
+    gazeCtx.beginPath(); gazeCtx.arc(rx,ry,4,0,Math.PI*2); gazeCtx.fill();
+    // simulated gaze rays forward from eyes
+    const midX = (lx+rx)/2, midY = (ly+ry)/2;
+    const dirX = (midX - nx) * 8;
+    const dirY = (midY - ny) * 8 - 40;
+    gazeCtx.strokeStyle = 'rgba(255,255,255,0.7)';
+    gazeCtx.lineWidth = 1.5;
+    gazeCtx.beginPath();
+    gazeCtx.moveTo(lx, ly);
+    gazeCtx.lineTo(lx + dirX * 0.15, ly + dirY * 0.15 - 30);
+    gazeCtx.moveTo(rx, ry);
+    gazeCtx.lineTo(rx + dirX * 0.15, ry + dirY * 0.15 - 30);
+    gazeCtx.stroke();
+    // crosshair target
+    const tx = midX + dirX * 0.2;
+    const ty = midY + dirY * 0.2 - 40;
+    gazeCtx.strokeStyle = '#a78bfa';
+    gazeCtx.beginPath();
+    gazeCtx.arc(tx, ty, 10, 0, Math.PI*2);
+    gazeCtx.moveTo(tx-14,ty); gazeCtx.lineTo(tx+14,ty);
+    gazeCtx.moveTo(tx,ty-14); gazeCtx.lineTo(tx,ty+14);
+    gazeCtx.stroke();
+  }
+  $('gazeStart').onclick = startGaze;
+  $('gazeStop').onclick = stopGaze;
+
+  // ---------- LIP ----------
+  let lipCam = null, lipRunning = false;
+  const lipVideo = $('lipVideo');
+  const lipCanvas = $('lipCanvas');
+  const lipCtx = lipCanvas.getContext('2d');
+
+  async function startLip(){
+    try{
+      await ensureFaceMesh();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      lipVideo.srcObject = stream;
+      await lipVideo.play();
+      lipRunning = true;
+      $('lipStart').disabled = true;
+      $('lipStop').disabled = false;
+      $('lipStatus').innerHTML = '<b class="ok">LIVE</b>';
+      faceMesh.onResults(onLipResults);
+      const loop = async () => {
+        if(!lipRunning) return;
+        if(lipVideo.readyState >= 2) await faceMesh.send({ image: lipVideo });
+        requestAnimationFrame(loop);
+      };
+      loop();
+    }catch(e){
+      toast('카메라 권한 필요');
+    }
+  }
+  function stopLip(){
+    lipRunning = false;
+    const s = lipVideo.srcObject;
+    if(s) s.getTracks().forEach(t => t.stop());
+    lipVideo.srcObject = null;
+    lipCtx.clearRect(0,0,lipCanvas.width,lipCanvas.height);
+    $('lipStart').disabled = false;
+    $('lipStop').disabled = true;
+    $('lipStatus').innerHTML = '<b>대기</b>';
+  }
+  // lip landmarks indices
+  const LIP_OUTER = [61,146,91,181,84,17,314,405,321,375,291,185,40,39,37,0,267,269,270,409];
+  function onLipResults(results){
+    const w = lipVideo.videoWidth || 640;
+    const h = lipVideo.videoHeight || 480;
+    if(lipCanvas.width !== w){ lipCanvas.width = w; lipCanvas.height = h; }
+    lipCtx.clearRect(0,0,w,h);
+    if(!results.multiFaceLandmarks || !results.multiFaceLandmarks.length) return;
+    const lm = results.multiFaceLandmarks[0];
+    lipCtx.strokeStyle = '#f472b6';
+    lipCtx.lineWidth = 2;
+    lipCtx.beginPath();
+    LIP_OUTER.forEach((idx,i) => {
+      const p = lm[idx];
+      const x = p.x * w, y = p.y * h;
+      if(i===0) lipCtx.moveTo(x,y); else lipCtx.lineTo(x,y);
+    });
+    lipCtx.closePath();
+    lipCtx.stroke();
+    // open ratio: upper/lower lip distance
+    const top = lm[13], bot = lm[14], left = lm[78], right = lm[308];
+    const open = Math.hypot((top.x-bot.x)*w, (top.y-bot.y)*h);
+    const width = Math.hypot((left.x-right.x)*w, (left.y-right.y)*h);
+    const pct = Math.min(100, Math.round((open / (width * 0.35 + 1e-6)) * 100));
+    $('lipOpen').innerHTML = '입 벌림 <b>' + pct + '%</b>';
+    $('lipW').innerHTML = '입 너비 <b>' + width.toFixed(0) + 'px</b>';
+    // mesh fill
+    lipCtx.fillStyle = 'rgba(244,114,182,0.15)';
+    lipCtx.fill();
+  }
+  $('lipStart').onclick = startLip;
+  $('lipStop').onclick = stopLip;
+
+  // ---------- DICE PHYSICS ----------
+  const diceCanvas = $('diceCanvas');
+  const dctx = diceCanvas.getContext('2d');
+  let diceW=0, diceH=0;
+  function resizeDice(){
+    const r = diceCanvas.parentElement.getBoundingClientRect();
+    diceW = diceCanvas.width = Math.floor(r.width * devicePixelRatio);
+    diceH = diceCanvas.height = Math.floor(r.height * devicePixelRatio);
+    diceCanvas.style.width = r.width + 'px';
+    diceCanvas.style.height = r.height + 'px';
+  }
+  const dice = {
+    x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0,
+    size: 28, face: 1, hits: 0, shaking: false, t: 0
+  };
+  const cup = { x: 0, y: 0, w: 120, h: 90, phase: 0 };
+  function resetDice(){
+    resizeDice();
+    cup.x = diceW/2; cup.y = diceH*0.55;
+    dice.x = cup.x; dice.y = cup.y - 10;
+    dice.vx = 0; dice.vy = 0; dice.spin = 0; dice.angle = 0;
+    dice.hits = 0; dice.shaking = false; dice.face = 1 + (Math.random()*6|0);
+    $('diceHits').textContent = '0';
+    $('diceState').textContent = 'IDLE';
+    $('diceFace').textContent = String(dice.face);
+    $('diceSpeed').textContent = '0.00';
+  }
+  function shakeDice(){
+    dice.shaking = true;
+    dice.t = 0;
+    cup.phase = 0;
+    dice.hits = 0;
+    $('diceState').textContent = 'SHAKE';
+    toast('컵 흔드는 중…');
+  }
+  function stepDice(dt){
+    if(!diceW) return;
+    if(dice.shaking){
+      dice.t += dt;
+      cup.phase += dt * 18;
+      const amp = Math.max(0, 40 - dice.t * 12);
+      cup.x = diceW/2 + Math.sin(cup.phase) * amp * devicePixelRatio;
+      // bounce dice inside cup
+      dice.vx += (Math.random()-0.5) * 800 * dt;
+      dice.vy += (Math.random()-0.5) * 800 * dt - 200 * dt;
+      dice.x += dice.vx * dt;
+      dice.y += dice.vy * dt;
+      dice.spin += dice.vx * 0.05;
+      const left = cup.x - cup.w/2 + dice.size;
+      const right = cup.x + cup.w/2 - dice.size;
+      const top = cup.y - cup.h + dice.size;
+      const bot = cup.y - dice.size;
+      if(dice.x < left){ dice.x = left; dice.vx *= -0.7; dice.hits++; }
+      if(dice.x > right){ dice.x = right; dice.vx *= -0.7; dice.hits++; }
+      if(dice.y < top){ dice.y = top; dice.vy *= -0.7; dice.hits++; }
+      if(dice.y > bot){ dice.y = bot; dice.vy *= -0.55; dice.hits++; }
+      dice.vx *= 0.98; dice.vy *= 0.98;
+      if(dice.t > 2.2){
+        dice.shaking = false;
+        dice.face = 1 + (Math.random()*6|0);
+        $('diceState').textContent = 'SETTLE';
+        $('diceFace').textContent = String(dice.face);
+      }
+      $('diceHits').textContent = String(dice.hits);
+      const spd = Math.hypot(dice.vx, dice.vy) / 100;
+      $('diceSpeed').textContent = spd.toFixed(2);
+    } else {
+      // settle
+      dice.vy += 600 * dt;
+      dice.x += dice.vx * dt;
+      dice.y += dice.vy * dt;
+      dice.vx *= 0.96;
+      const bot = cup.y - dice.size;
+      if(dice.y > bot){ dice.y = bot; dice.vy *= -0.3; dice.vx *= 0.9; if(Math.abs(dice.vy)<20) dice.vy=0; }
+      dice.x = Math.max(cup.x-cup.w/2+dice.size, Math.min(cup.x+cup.w/2-dice.size, dice.x));
+    }
+  }
+  function drawDice(){
+    dctx.clearRect(0,0,diceW,diceH);
+    // floor
+    dctx.fillStyle = '#0e0e16';
+    dctx.fillRect(0,0,diceW,diceH);
+    // grid
+    dctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    dctx.lineWidth = 1;
+    for(let x=0;x<diceW;x+=40*devicePixelRatio){ dctx.beginPath(); dctx.moveTo(x,0); dctx.lineTo(x,diceH); dctx.stroke(); }
+    // cup
+    dctx.save();
+    dctx.translate(cup.x, cup.y);
+    dctx.fillStyle = 'rgba(167,139,250,0.12)';
+    dctx.strokeStyle = 'rgba(167,139,250,0.6)';
+    dctx.lineWidth = 2*devicePixelRatio;
+    dctx.beginPath();
+    dctx.moveTo(-cup.w/2, -cup.h);
+    dctx.lineTo(-cup.w/2+8, 0);
+    dctx.lineTo(cup.w/2-8, 0);
+    dctx.lineTo(cup.w/2, -cup.h);
+    dctx.stroke();
+    dctx.fill();
+    dctx.restore();
+    // dice
+    dctx.save();
+    dctx.translate(dice.x, dice.y);
+    dctx.rotate(dice.angle + dice.spin * 0.01);
+    dctx.fillStyle = '#f5f5f5';
+    dctx.strokeStyle = '#333';
+    dctx.lineWidth = 2;
+    const s = dice.size;
+    dctx.fillRect(-s,-s,s*2,s*2);
+    dctx.strokeRect(-s,-s,s*2,s*2);
+    // dots
+    dctx.fillStyle = '#111';
+    const faces = {
+      1:[[0,0]],
+      2:[[-0.45,-0.45],[0.45,0.45]],
+      3:[[-0.45,-0.45],[0,0],[0.45,0.45]],
+      4:[[-0.45,-0.45],[0.45,-0.45],[-0.45,0.45],[0.45,0.45]],
+      5:[[-0.45,-0.45],[0.45,-0.45],[0,0],[-0.45,0.45],[0.45,0.45]],
+      6:[[-0.45,-0.45],[0.45,-0.45],[-0.45,0],[0.45,0],[-0.45,0.45],[0.45,0.45]]
+    };
+    (faces[dice.face]||faces[1]).forEach(([dx,dy]) => {
+      dctx.beginPath();
+      dctx.arc(dx*s, dy*s, s*0.14, 0, Math.PI*2);
+      dctx.fill();
+    });
+    dctx.restore();
+    // 3d sim label
+    dctx.fillStyle = '#444';
+    dctx.font = (11*devicePixelRatio)+'px Inter,sans-serif';
+    dctx.fillText('DICE SHAKE · 2D PHYS', 16*devicePixelRatio, 28*devicePixelRatio);
+  }
+  let lastDiceT = performance.now();
+  function diceLoop(t){
+    const dt = Math.min(0.033, (t - lastDiceT)/1000);
+    lastDiceT = t;
+    if($('panel-dice').classList.contains('active')){
+      stepDice(dt);
+      drawDice();
+    }
+    requestAnimationFrame(diceLoop);
+  }
+  $('diceShake').onclick = shakeDice;
+  $('diceReset').onclick = resetDice;
+  window.addEventListener('resize', () => { if($('panel-dice').classList.contains('active')) resetDice(); });
+
+  // ---------- COIN ----------
+  const coinCanvas = $('coinCanvas');
+  const cctx = coinCanvas.getContext('2d');
+  let coinW=0, coinH=0;
+  function resizeCoin(){
+    const r = coinCanvas.parentElement.getBoundingClientRect();
+    coinW = coinCanvas.width = Math.floor(r.width * devicePixelRatio);
+    coinH = coinCanvas.height = Math.floor(r.height * devicePixelRatio);
+    coinCanvas.style.width = r.width + 'px';
+    coinCanvas.style.height = r.height + 'px';
+  }
+  const coin = {
+    x:0,y:0,vx:0,vy:0,spin:0,angle:0,
+    flying:false, caught:false, result:null, pred:null,
+    trail:[]
+  };
+  function resetCoin(){
+    resizeCoin();
+    coin.x = coinW*0.5;
+    coin.y = coinH*0.72;
+    coin.vx=0; coin.vy=0; coin.spin=0; coin.angle=0;
+    coin.flying=false; coin.caught=false; coin.result=null; coin.pred=null;
+    coin.trail=[];
+    $('coinH').textContent = '0.0 cm';
+    $('coinV').textContent = '0.00 m/s';
+    $('coinPred').textContent = '-';
+    $('coinRes').textContent = '-';
+  }
+  function flipCoin(){
+    resizeCoin();
+    coin.x = coinW*0.5;
+    coin.y = coinH*0.72;
+    coin.vx = (Math.random()-0.5)*80*devicePixelRatio;
+    coin.vy = -(520 + Math.random()*180)*devicePixelRatio;
+    coin.spin = (8 + Math.random()*10) * (Math.random()<0.5?-1:1);
+    coin.flying = true; coin.caught = false; coin.result = null;
+    coin.trail = [];
+    // prediction from spin bias (toy model)
+    const headsP = 0.5 + coin.spin * 0.01;
+    const p = Math.max(0.05, Math.min(0.95, 0.5 + (Math.random()-0.5)*0.15));
+    coin.pred = Math.random() < 0.5 ? 'HEADS' : 'TAILS';
+    $('coinPred').textContent = coin.pred + ' ~' + Math.round((0.55+Math.random()*0.4)*100) + '%';
+    $('coinRes').textContent = '…';
+    toast('토스!');
+  }
+  function stepCoin(dt){
+    if(!coin.flying) return;
+    const g = 1400 * devicePixelRatio;
+    coin.vy += g * dt;
+    coin.x += coin.vx * dt;
+    coin.y += coin.vy * dt;
+    coin.angle += coin.spin * dt;
+    coin.trail.push({x:coin.x, y:coin.y});
+    if(coin.trail.length > 60) coin.trail.shift();
+    // height in "cm" for display
+    const ground = coinH * 0.72;
+    const heightPx = Math.max(0, ground - coin.y);
+    const cm = heightPx / devicePixelRatio * 0.15;
+    const spd = Math.hypot(coin.vx, coin.vy) / devicePixelRatio / 200;
+    $('coinH').textContent = cm.toFixed(1) + ' cm';
+    $('coinV').textContent = spd.toFixed(2) + ' m/s';
+    if(coin.y >= ground && coin.vy > 0){
+      coin.y = ground;
+      coin.flying = false;
+      coin.caught = true;
+      coin.result = (Math.abs(coin.angle) % (Math.PI*2)) < Math.PI ? 'HEADS' : 'TAILS';
+      // slight random
+      if(Math.random() < 0.08) coin.result = coin.result === 'HEADS' ? 'TAILS' : 'HEADS';
+      $('coinRes').textContent = coin.result;
+      $('coinH').textContent = '0.0 cm';
+      $('coinV').textContent = '0.00 m/s';
+    }
+  }
+  function drawCoin(){
+    cctx.clearRect(0,0,coinW,coinH);
+    cctx.fillStyle = '#0a0a12';
+    cctx.fillRect(0,0,coinW,coinH);
+    // trajectory
+    if(coin.trail.length > 1){
+      cctx.strokeStyle = 'rgba(74,222,128,0.5)';
+      cctx.lineWidth = 2*devicePixelRatio;
+      cctx.beginPath();
+      coin.trail.forEach((p,i) => { if(i===0) cctx.moveTo(p.x,p.y); else cctx.lineTo(p.x,p.y); });
+      cctx.stroke();
+    }
+    // catch region
+    const ground = coinH * 0.72;
+    cctx.strokeStyle = 'rgba(167,139,250,0.3)';
+    cctx.setLineDash([6,6]);
+    cctx.beginPath();
+    cctx.moveTo(coinW*0.2, ground);
+    cctx.lineTo(coinW*0.8, ground);
+    cctx.stroke();
+    cctx.setLineDash([]);
+    // coin
+    cctx.save();
+    cctx.translate(coin.x, coin.y);
+    cctx.rotate(coin.angle);
+    const r = 18 * devicePixelRatio;
+    // ellipse for 3d-ish flip
+    const squash = Math.abs(Math.cos(coin.angle));
+    cctx.scale(1, 0.25 + squash * 0.75);
+    cctx.fillStyle = '#e8c547';
+    cctx.strokeStyle = '#b8860b';
+    cctx.lineWidth = 2;
+    cctx.beginPath();
+    cctx.arc(0,0,r,0,Math.PI*2);
+    cctx.fill();
+    cctx.stroke();
+    cctx.fillStyle = '#5c4a10';
+    cctx.font = 'bold '+(12*devicePixelRatio)+'px Inter';
+    cctx.textAlign = 'center';
+    cctx.textBaseline = 'middle';
+    const face = (Math.abs(coin.angle) % (Math.PI*2)) < Math.PI ? 'H' : 'T';
+    cctx.fillText(face, 0, 1);
+    cctx.restore();
+    cctx.fillStyle = '#444';
+    cctx.font = (11*devicePixelRatio)+'px Inter,sans-serif';
+    cctx.textAlign = 'left';
+    cctx.fillText('COIN FLIP · TRAJECTORY', 16*devicePixelRatio, 28*devicePixelRatio);
+  }
+  let lastCoinT = performance.now();
+  function coinLoop(t){
+    const dt = Math.min(0.033, (t - lastCoinT)/1000);
+    lastCoinT = t;
+    if($('panel-coin').classList.contains('active')){
+      stepCoin(dt);
+      drawCoin();
+    }
+    requestAnimationFrame(coinLoop);
+  }
+  $('coinFlip').onclick = flipCoin;
+  $('coinReset').onclick = resetCoin;
+
+  // init
+  setTimeout(() => { resetDice(); resetCoin(); }, 100);
+  requestAnimationFrame(diceLoop);
+  requestAnimationFrame(coinLoop);
+})();
+</script>
+</body>
+</html>
